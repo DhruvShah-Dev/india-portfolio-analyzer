@@ -108,3 +108,6 @@ tests/    unit, security + page smoke tests    docs/  LEGAL_COMPLIANCE.md, SECUR
 root      TERMS.md, DISCLAIMER.md
 data/     raw parquet, models, strategies, log (git-ignored)
 ```
+
+## Licence
+Code: [MIT](LICENSE), provided as is, without warranty. Market data is not included and stays under its providers' terms.

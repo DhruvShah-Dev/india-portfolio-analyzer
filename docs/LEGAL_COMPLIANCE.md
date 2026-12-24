@@ -109,7 +109,7 @@ Tradebooks and holdings statements can contain PAN, client ID, DP ID, mobile and
 - **India VIX, USDINR, Brent, S&P 500, Bank NIFTY** series come through Yahoo under the same terms. S&P and other index names belong to their owners.
 
 ### 4.2 Software
-- Source code written for this project: the author's copyright under the Copyright Act, 1957. **No licence has been chosen yet.** Without a licence, others have no right to copy or reuse it. If you publish it, pick one deliberately (for example MIT or Apache-2.0) and add a LICENSE file.
+- Source code written for this project: the author's copyright under the Copyright Act, 1957. Released under the MIT licence (see [LICENSE](../LICENSE)). The licence covers the code only, not market data, index names or trademarks.
 - Third-party libraries (all open source, installed from PyPI). Typical licences: pandas, numpy, scipy, scikit-learn, statsmodels, pyarrow, PyTorch (BSD-style); LightGBM, Plotly, optuna (MIT); Streamlit, yfinance, requests (Apache-2.0); arch (NCSA/UIUC). None is copyleft; each requires its notice be kept. **(verify each against the version you install; `pip-licenses` prints them.)**
 - Strategy names (Turtle, Minervini Trend Template, Connors RSI-2, Faber, Antonacci dual momentum, Crabel ORB and so on) describe published ideas. The implementations here are original and are not endorsed by, or copied from, those people or firms. Do not imply association.
 
