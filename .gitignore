@@ -1,0 +1,20 @@
+__pycache__/
+.pytest_cache/
+data/raw/
+data/models/
+data/cache/
+*.pyc
+.venv/
+# private or generated: never commit
+data/*
+!data/.gitkeep
+*.log
+.env
+.env.*
+*.pt
+*.joblib
+*.sha256
+
+# personal notes, kept on this computer only
+docs/LEARNINGS.md
+learnings/
