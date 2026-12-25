@@ -2,43 +2,108 @@
 
 Local Streamlit app for NIFTY 500 investors (personal use, not investment advice; see [TERMS.md](TERMS.md)): upload holdings, see P&L / XIRR / risk, get 1-week to 3-month forecast ranges, BUY / HOLD / SELL signals, and optimizer trades. Single user, runs on your machine, free data (Yahoo Finance + NSE index list).
 
-## Run
+<img src="docs/images/optimize.png" width="760" alt="Optimize page: what to sell, buy and hold, with quantity, price and reason">
+
+*Stock-level screenshots use invented companies, prices and signals.*
+
+## Run it on your own PC
+You need [Python 3.11](https://www.python.org/downloads/) or newer, [Git](https://git-scm.com/downloads) and an internet connection. There is no hosted version: the app runs on your computer, so your holdings stay there.
 
 ```bash
+git clone https://github.com/DhruvShah-Dev/india-portfolio-analyzer.git
+cd india-portfolio-analyzer
+python -m venv .venv
+.venv\Scripts\activate            # Windows. Mac or Linux: source .venv/bin/activate
 pip install -r requirements.txt
-python scripts/update_data.py     # NIFTY 500 list + ~10y prices (≈3 min)
-python scripts/train.py           # walk-forward evaluation + final models (≈25 min)
-python scripts/backtest.py        # picks backtest for the Scorecard page
-# deep models (needs torch; GPU recommended, ~50 min walk-forward on an RTX 2060)
-python scripts/train_dl.py --wf --final      # out-of-sample + final GRU / TFT-lite ensembles (resumable)
-python scripts/compare_models.py             # LightGBM vs deep vs blend, weights chosen on tuning period only
-python scripts/backtest_timing.py            # buy/sell timing system backtest + meta-model
-python scripts/make_plan.py                  # today's blended forecasts + entry / stop / size per stock
-python scripts/daily.py                      # every day after the close: all of the daily steps (≈2 min)
-streamlit run app/Home.py
-python scripts/update_intraday.py         # hourly + 15-min bars for the 50 most liquid stocks (Yahoo keeps ~2 years / 60 days)
-python scripts/run_strategies.py           # all strategies, train/test results, forecasts (about 1 minute)
-python -m pytest tests            # 54 tests, run update_data.py first
+python scripts/update_data.py     # stock list and about 10 years of prices, a few minutes
+streamlit run app/Home.py         # then open http://localhost:8501
 ```
-**Daily routine:** `python scripts/daily.py` after the market closes, best the next morning before 9:15 am IST, because Yahoo can publish Indian prices more than 10 hours late. It updates prices and features, makes new predictions with the saved models, rebuilds the trade plan, and logs and scores predictions. Retrain monthly (`train.py`, `train_dl.py --wf --final`, `compare_models.py`, `backtest.py`, `backtest_timing.py`, `make_plan.py`), refresh strategies with `update_intraday.py` + `run_strategies.py`.
+
+Upload your broker's holdings file (Excel or CSV) on the Portfolio page, or try `sample/sample_holdings.csv`.
+
+**What works when**
+
+| After | Pages |
+|---|---|
+| The steps above | Portfolio, Risk, Optimize (with the stocks you own), Simulation, and Forecast for your whole portfolio |
+| `python scripts/train.py` and `python scripts/backtest.py` (about 8 to 25 minutes) | Adds BUY / HOLD / SELL signals, the Screener, Scorecard and Track Record |
+| `python scripts/update_intraday.py` and `python scripts/run_strategies.py` | Adds the Strategy page (needs the row above first) |
+| The deep model steps below | Adds the blended forecasts, stops, targets, sizes and the ₹1 lakh chart on the Scorecard. Optional: the daily update works without them |
+
+```bash
+# deep models (GPU recommended, about 50 min on an RTX 2060)
+python scripts/train_dl.py --wf --final      # GRU / TFT-lite ensembles (resumable)
+python scripts/compare_models.py             # LightGBM vs deep vs blend, weights chosen on the tuning period only
+python scripts/backtest_timing.py            # buy/sell timing backtest + meta-model
+python scripts/make_plan.py                  # today's blended forecasts + entry / stop / size per stock
+# every day after the close
+python scripts/daily.py
+# tests (run update_data.py first)
+python -m pytest tests
+```
+
+**Daily routine:** `python scripts/daily.py` after the market closes, best the next morning before 9:15 am IST, because Yahoo can publish Indian prices more than 10 hours late. It updates prices and features, makes new predictions with the saved models, rebuilds the trade plan, logs and scores predictions, and refreshes the Strategy page if it was built before. Retrain monthly (`train.py`, `train_dl.py --wf --final`, `compare_models.py`, `backtest.py`, `backtest_timing.py`, `make_plan.py`).
 
 Legal and security: [TERMS.md](TERMS.md), [DISCLAIMER.md](DISCLAIMER.md), [docs/LEGAL_COMPLIANCE.md](docs/LEGAL_COMPLIANCE.md), [docs/SECURITY.md](docs/SECURITY.md).
 
 ## Pages
-First launch asks you to accept the Terms of Use (once per terms version). The sidebar has two groups: **My portfolio** (Portfolio, Risk, Forecast, Optimize) and **Market & models** (Screener, Strategy, Scorecard, Track Record). Every page shows how old the price data is.
+First launch asks you to accept the Terms of Use (once per terms version). The sidebar has two groups: **My portfolio** (Portfolio, Risk, Forecast, Optimize) and **Market & models** (Screener, Strategy, Simulation, Scorecard, Track Record). Every page shows how old the price data is, and every input and chart has an (i) in simple words (`app/help_text.py`).
 
 | Page | What |
 |---|---|
-| Portfolio | Upload CSV (holdings or tradebook). Value, P&L, XIRR, today, a one-line summary of actions, per-stock action (ADD / HOLD / TRIM / SELL) with stop and target, click a row to open it in the Screener, sector mix, vs NIFTY |
-| Risk | Vol, beta, Sharpe, max drawdown, VaR/CVaR in ₹, risk share per stock, correlation, stress tests (NIFTY shocks, COVID, 2022, election day) |
-| Forecast | Market regime, tomorrow's GARCH vol, Monte Carlo fan chart (1w–1y), chance of loss / target, per-stock 1M & 3M ranges |
-| Optimize | Max Sharpe / min variance / risk parity / HRP, frontier, whole-share trades with estimated charges |
-| Screener | All NIFTY 500 signals, filters, stock detail |
-| Scorecard | Out-of-sample model accuracy, LightGBM vs deep-model comparison, costed backtests of the simple rule and the timing system. Read this before trusting a signal |
-| Strategy | Intraday and long-term strategies from well-known firms and traders plus our own: train/test leaderboard, equity curves, forecast fans, trader charts (candles, VWAP, Supertrend, pivots/CPR) |
-| Track Record | Predicted vs actual: calibration by score decile, range reliability, volatility scatter, what happened after BUY/HOLD/SELL, plus live predictions as they mature |
+| Portfolio | Upload Excel or CSV (holdings or tradebook). Money in → value now, your money over time against the same cash flows in NIFTY, per-stock action (ADD / HOLD / TRIM / SELL) with stop and target (click a row to open it in the Screener), profit by stock, sector mix |
+| Risk | What a bad day costs in ₹ (VaR / CVaR), stress tests in ₹ (NIFTY shocks, COVID, 2022, election day), drawdown vs NIFTY, spread of daily returns, share of money vs share of risk, correlation (3+ stocks) |
+| Forecast | Likely range of your money (1 week to 1 year) from 8,000 simulated futures, chance of loss / target, market mood, tomorrow's usual move, 3-month range per stock |
+| Optimize | Pick a goal, how big a change, the most in one stock, new stocks and extra money. Says what to sell, buy and hold with quantity, price, charges and the reason, then whether it is better (bad day, market crash, range in a year). Never buys more of a stock marked SELL |
+| Screener | BUY / HOLD / SELL for the NIFTY 500 with filters; click a row for its price, stop, target and 3-month range; which sectors look strong |
+| Scorecard | What ₹1 lakh following our signals became, against holding everything and NIFTY; skill per year. **Show details** adds the model comparison and full backtests. Read this before trusting a signal |
+| Strategy | Opens simple: what ₹1 lakh became, worst fall and a plain verdict per strategy. **Show details** adds the full view: intraday and long-term strategies from well-known firms and traders plus our own: train/test leaderboard, equity curves, forecast fans, trader charts (candles, VWAP, Supertrend, pivots/CPR) |
+| Simulation | Try a strategy on past prices: ready-made ones, or your own rules on 1–10 stocks ("sell 25% at +5%", "buy more at −5%"). Shows every buy and sell with quantity, profit or loss, charges, a replay, and how much the start date mattered. Saved rules stay in `data/my_strategies.json` |
+| Track Record | What happened after each BUY / HOLD / SELL, whether higher scores did better, whether prices stayed in range, risk expected vs actual, skill per year, live predictions as they mature |
 
-CSV columns (any common broker export works): `symbol, quantity, price` + optional `date, buy/sell`. Example: `sample/sample_holdings.csv`.
+### Screenshots
+<details><summary>Portfolio</summary>
+
+![Portfolio page: money in and value now, growth, holdings with an action for each](docs/images/portfolio.png)
+
+</details>
+<details><summary>Risk</summary>
+
+![Risk page: a bad day in rupees, stress tests, falls from the high and correlation](docs/images/risk.png)
+
+</details>
+<details><summary>Forecast</summary>
+
+![Forecast page: likely range in 3 months, 8,000 futures and a range per stock](docs/images/forecast.png)
+
+</details>
+<details><summary>Screener</summary>
+
+![Screener page: table of BUY signals with stop, target and size](docs/images/screener.png)
+
+</details>
+<details><summary>Simulation</summary>
+
+![Simulation page: result of a strategy on past prices with a replay of buys and sells](docs/images/simulation.png)
+
+</details>
+<details><summary>Strategy (real past results)</summary>
+
+![Strategy page: growth of 1 lakh rupees and which strategies beat holding all stocks](docs/images/strategy.png)
+
+</details>
+<details><summary>Scorecard (real past results)</summary>
+
+![Scorecard page: growth of 1 lakh rupees following the signals against the market](docs/images/scorecard.png)
+
+</details>
+<details><summary>Track Record (real past results)</summary>
+
+![Track Record page: what happened after each BUY, HOLD and SELL](docs/images/track-record.png)
+
+</details>
+
+Excel (.xlsx) or CSV columns (Zerodha Console exports work as downloaded): `symbol, quantity, price` + optional `date, buy/sell`. Example: `sample/sample_holdings.csv`.
 
 ## How it works
 - **Data** (`src/ipa/data.py`): dividend/split-adjusted OHLCV for 500 stocks, NIFTY, India VIX, USDINR, Brent, S&P 500. Glitch filter, ffill ≤5 days.
@@ -86,7 +151,6 @@ Two sections, each rule set tuned on an early block and scored on a later one it
 | Timing system: return / worst drop (2022-26) | 14.8% / -13.1% |
 | Intraday strategies beating 0.10% cost | 0 of 6 |
 | Long-term classics holding up on test | 4 of 9 (2 lose money) |
-| Tests | 54 passing |
 
 ## Honest limits
 - All out-of-sample numbers above use today's NIFTY 500 members. Survivorship favours momentum-type signals, which may flatter the deep models' 3-month edge more than LightGBM's. The live log is the real test.
@@ -100,11 +164,11 @@ Two sections, each rule set tuned on an early block and scored on a later one it
 
 ## Layout
 ```
-app/Home.py is the router (st.navigation); pages live in app/pages/.
-src/ipa/  config universe data features models forecast signals backtest portfolio risk optimize costs evaluate ensemble timing safeio dl/ strategies/
-app/      Home.py, pages/ (Streamlit), strategy_charts.py
+app/Home.py is the router (st.navigation); pages live in app/views/.
+src/ipa/  config universe data features models forecast signals simulate backtest portfolio risk optimize costs evaluate ensemble timing safeio dl/ strategies/
+app/      Home.py, views/ (one file per page), common.py + sim_theme.py (the look), help_text.py (the (i) texts), strategy_charts.py
 scripts/  update_data train train_dl compare_models backtest backtest_timing daily build_panel predict make_plan log/score_predictions update_intraday run_strategies
-tests/    unit, security + page smoke tests    docs/  LEGAL_COMPLIANCE.md, SECURITY.md
+tests/    unit, security + page smoke tests    docs/  LEGAL_COMPLIANCE.md, SECURITY.md, images/
 root      TERMS.md, DISCLAIMER.md
 data/     raw parquet, models, strategies, log (git-ignored)
 ```

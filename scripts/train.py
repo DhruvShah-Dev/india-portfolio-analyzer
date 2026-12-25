@@ -5,6 +5,7 @@ from ipa import config as C, features as F, models as M
 
 if __name__ == "__main__":
     t = time.time()
+    C.MODELS.mkdir(parents=True, exist_ok=True)                         # a fresh copy has no models folder yet
     panel, feats = F.build_panel()
     panel.to_parquet(C.RAW / "panel.parquet"); json.dump(feats, open(C.RAW / "features.json", "w"))
     print("panel", panel.shape, round(time.time() - t), "s", flush=True)

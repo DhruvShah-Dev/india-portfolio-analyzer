@@ -1,12 +1,11 @@
 import numpy as np
 import pandas as pd
-import plotly.graph_objects as go
 import streamlit as st
-from plotly.colors import sample_colorscale
 
 import common as K
+import sim_theme as T
 from ipa import portfolio as P
-from ipa import risk as R
+from ipa import signals as SG
 
 K.setup("Portfolio")
 K.require_data()
@@ -17,8 +16,8 @@ SAMPLE = K.ROOT / "sample" / "sample_holdings.csv"
 
 if txns is None or txns.empty:
     c1, c2 = st.columns([3, 1])
-    up = c1.file_uploader("Holdings or tradebook CSV (Zerodha, Groww, Upstox…)", type="csv")
-    default_date = c2.date_input("Buy date if missing", value=pd.Timestamp.today() - pd.Timedelta(days=365))
+    up = c1.file_uploader("Holdings or tradebook, Excel or CSV (Zerodha, Groww, Upstox…)", type=["xlsx", "csv"], help="Download your holdings file from your broker's website and drop it here. It stays on this computer.")
+    default_date = c2.date_input("Buy date if missing", value=pd.Timestamp.today() - pd.Timedelta(days=365), help="Used only for rows without a date. It affects your yearly return and the history chart.")
     if up is not None:
         try:
             K.set_txns(P.parse_upload(up.getvalue(), default_date=default_date))
@@ -26,7 +25,7 @@ if txns is None or txns.empty:
         except ValueError as e:
             st.error(str(e))
         except Exception:
-            st.error("Could not read this file. Use a CSV with symbol, quantity, price.")
+            st.error("Could not read this file. Use an Excel or CSV file with symbol, quantity, price.")
     if st.button("Try sample portfolio"):
         K.set_txns(P.parse_upload(SAMPLE.read_bytes()))
         st.rerun()
@@ -53,26 +52,8 @@ total, invested = val["value"].sum(), val["invested"].sum()
 pnl = total - invested
 prev = cl.ffill().iloc[-2].reindex(val["ticker"])
 day = float((val["qty"].values * (val["ltp"].values - prev.values)).sum())
-asof = cl.index.max()
 xi = P.portfolio_xirr(txns, total, pd.Timestamp.today().normalize())
-
-if np.isnan(xi) and txns["date"].isna().any():
-    xi_note = "needs a buy date on every row"
-else:
-    xi_note = None
-c = st.columns(5)
-with c[0]:
-    K.kpi("Value", K.inr(total))
-with c[1]:
-    K.kpi("Invested", K.inr(invested))
-with c[2]:
-    K.kpi("Profit / Loss", K.inr(pnl), K.pct(pnl / invested, 1, True), K.tone(pnl))
-with c[3]:
-    K.kpi("Today", K.inr(day), K.pct(day / (total - day), 2, True), K.tone(day))
-with c[4]:
-    K.kpi("XIRR / year", K.pct(xi, 1) if not np.isnan(xi) else "–", xi_note, K.tone(xi), sub_tone=None,
-          help="Your yearly return counting when each rupee went in. Needs a buy date for every holding.")
-st.write("")
+hist = P.value_history(txns, cl, K.market()["NIFTY"])
 
 # actions
 rows = []
@@ -81,19 +62,30 @@ for r in val.itertuples():
     if s is None:
         rows.append(("HOLD", "no model data"))
     else:
-        rows.append(__import__("ipa.signals", fromlist=["x"]).holding_action(s, r.pnl_pct, r.weight))
+        rows.append(SG.holding_action(s, r.pnl_pct, r.weight))
 val["action"], val["why"] = zip(*rows)
 has_plan = len(sig) and "stop" in sig.columns
 val["stop"] = val["ticker"].map(sig["stop"]) if has_plan else np.nan
 val["target"] = val["ticker"].map(sig["target"]) if has_plan else np.nan
 
 cnt = val["action"].value_counts()
-chips = "".join(f'<span class="chip {k.lower() if k != "ADD" else "buy"}">{cnt[k]} {k}</span>' for k in ("SELL", "TRIM", "ADD", "HOLD") if k in cnt)
+todo = [f"{cnt[k]} {k.lower()}" for k in ("SELL", "TRIM", "ADD") if k in cnt]
 big = val.sort_values("weight", ascending=False).iloc[0]
-worst = val.sort_values("pnl_pct").iloc[0]
-st.markdown(f'<div class="summary"><b style="color:{K.TEXT}">Today</b> {chips} <span>Largest: {big["symbol"]} {big["weight"]*100:.0f}% of the book · '
-            f'weakest: {worst["symbol"]} {worst["pnl_pct"]*100:+.0f}%</span></div>', unsafe_allow_html=True)
 
+st.markdown(T.hero(invested, total), unsafe_allow_html=True)
+items = [("Today", f"{T.rs(day, True)} ({day / (total - day) * 100:+.1f}%)", T.tone(round(day))),
+         ("Per year", K.pct(xi, 1, True) if not np.isnan(xi) else "–", T.tone(xi), "Your yearly return, counting when each rupee went in (XIRR). Needs a buy date for every holding."),
+         ("Biggest holding", f"{big['symbol']} {big['weight'] * 100:.0f}%", None),
+         ("To do", " · ".join(todo) or "Nothing", None, "From the Action column below.")]
+if len(hist) > 5:
+    items.insert(2, ("Same money in NIFTY", T.rs(hist["bench"].iloc[-1]), None, "What the same rupees, put in on the same days, would be worth in the NIFTY 50."))
+K.facts(items)
+
+if len(hist) > 5:
+    put = hist["put_in"]
+    K.show(T.money(hist["value"], None, hist["bench"], put, 340, you="Your holdings"), "Your money", key="money")
+
+K.section("Holdings")
 tbl = val.sort_values("value", ascending=False)
 show = pd.DataFrame({
     "Stock": tbl["symbol"], "LTP": tbl["ltp"], "Value": tbl["value"],
@@ -110,7 +102,7 @@ ev = K.table(
     hide_index=True, on_select="rerun", selection_mode="single-row", key="hold_tbl",
     column_config={
         "Why": st.column_config.TextColumn(width="medium"),
-        "Stop → target": st.column_config.TextColumn(width="medium", help="Exit if the price closes below the stop (it trails up as the price rises). The target is the model's 1-month profit-taking level."),
+        "Stop → target": st.column_config.TextColumn(help="Exit if the price closes below the stop (it trails up as the price rises). The target is the model's 1-month profit-taking level."),
         "LTP": st.column_config.NumberColumn(format="₹%,.2f"),
         "Value": st.column_config.NumberColumn(format="₹%,.0f"), "P&L": st.column_config.NumberColumn(format="%+,.0f"),
         "P&L %": st.column_config.NumberColumn(format="%+.1f%%"), "Weight %": st.column_config.NumberColumn(format="%.1f%%"),
@@ -123,38 +115,18 @@ if sel:
     a.caption(f"{pick['symbol']}: {pick['qty']:,.0f} shares at an average of ₹{pick['avg_price']:,.2f}. {pick['action']}: {pick['why']}")
     if b.button(f"Open {pick['symbol']} in Screener"):
         st.session_state["focus_symbol"] = pick["symbol"]
-        st.switch_page("pages/4_Screener.py")
+        st.switch_page("views/4_Screener.py")
 else:
     st.caption("Click a row for quantity, average cost and the full reason, and to open the stock in the Screener.")
 
-tm = val.sort_values("value", ascending=False)
-fig = go.Figure(go.Treemap(
-    labels=tm["symbol"], parents=[""] * len(tm), values=tm["value"],
-    customdata=np.c_[tm["pnl_pct"] * 100, tm["pnl"], tm["weight"] * 100],
-    text=[f"{'▲' if x > 0 else '▼'} {x*100:+.1f}%" for x in tm["pnl_pct"]], textinfo="label+text",
-    marker=dict(colors=sample_colorscale(K.DIVERGING, list((tm["pnl_pct"].clip(-0.4, 0.4) + 0.4) / 0.8)),
-                line=dict(color=K.BG, width=3)),
-    hovertemplate="<b>%{label}</b><br>%{customdata[2]:.1f}% of portfolio<br>P&L %{customdata[0]:+.1f}% (₹%{customdata[1]:,.0f})<extra></extra>",
-    textfont=dict(color="#fff", size=15), pathbar=dict(visible=False), root=dict(color="rgba(0,0,0,0)"), tiling=dict(pad=0)))
-fig.update_layout(title="Holdings: size = value, colour = gain / loss", uniformtext=dict(minsize=11, mode="hide"))
-st.plotly_chart(K.style_fig(fig, 300, False), width="stretch")
-
 left, right = st.columns(2)
+short = lambda d: pd.concat([d.head(10), d.tail(10)]) if len(d) > 20 else d              # long lists: the 10 worst and 10 best
 with left:
-    sec = val.assign(sector=val["sector"].map(K.short_sector)).groupby("sector")["value"].sum().sort_values()
-    fig = go.Figure(go.Bar(x=sec / total * 100, y=sec.index, orientation="h", marker_color=K.GOLD,
-                           hovertemplate="%{y}: %{x:.1f}%<extra></extra>"))
-    fig.update_layout(title="Sector weight %")
-    st.plotly_chart(K.style_fig(fig, 320, False), width="stretch")
+    by = short(val.sort_values("pnl"))
+    K.show(T.bars(by["symbol"], by["pnl"], [f"{r.symbol}<br>{T.rs(r.pnl, True)} ({r.pnl_pct * 100:+.1f}%)" for r in by.itertuples()], h=max(170, 30 * len(by) + 60), prefix="₹", horizontal=True),
+           "Profit / loss by stock", key="bystock")
 with right:
-    if txns["date"].notna().any():
-        r = P.portfolio_returns(txns, cl)
-        if len(r) > 20:
-            nav = (1 + r).cumprod()
-            nif = K.market()["NIFTY"].reindex(nav.index).pct_change().fillna(0).add(1).cumprod()
-            fig = go.Figure()
-            fig.add_scatter(x=nav.index, y=nav * 100, name="Portfolio", line=dict(color=K.GOLD, width=2))
-            fig.add_scatter(x=nif.index, y=nif * 100, name="NIFTY 50", line=dict(color=K.SILVER, width=2))
-            fig.update_layout(title="Growth of 100 (time-weighted)")
-            st.plotly_chart(K.style_fig(fig, 320), width="stretch")
+    sec = val.assign(sector=val["sector"].map(K.short_sector)).groupby("sector")["value"].sum().sort_values() / total * 100
+    K.show(T.bars(sec.index, sec.values, [f"{a}: {b:.1f}%" for a, b in sec.items()], h=max(170, 30 * len(sec) + 60), horizontal=True, color=K.REF, text=[f"{v:.0f}%" for v in sec]).update_xaxes(showticklabels=False, showgrid=False),
+           "Where your money is", key="sector")
 st.caption("Prices are delayed. Not investment advice.")

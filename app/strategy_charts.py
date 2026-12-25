@@ -7,6 +7,7 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
 import common as K
+import sim_theme as T
 from ipa.strategies import indicators as I
 
 OVERLAYS = ["VWAP", "EMA 20/50/200", "Bollinger", "Donchian 20", "Supertrend", "Pivots / CPR"]
@@ -40,14 +41,14 @@ def candles(df: pd.DataFrame, title: str, intraday: bool = False, heikin: bool =
         fig.add_trace(go.Scatter(x=x, y=y, name=name, mode="lines", line=dict(color=color, width=width, dash=dash), hoverinfo="skip"), row=row, col=1)
 
     if "VWAP" in overlays and intraday:
-        line(I.vwap(d), "VWAP", K.GOLD_LIGHT, width=2)
+        line(I.vwap(d), "VWAP", K.AMBER, width=2)
     if "EMA 20/50/200" in overlays:
-        for n, col in ((20, K.GOLD_LIGHT), (50, K.BLUE), (200, K.SILVER)):
+        for n, col in ((20, K.MAIN), (50, K.BLUE), (200, K.REF)):
             line(I.ema(c, n), f"EMA {n}", col)
     if "Bollinger" in overlays:
         bb = I.bollinger(c)
-        line(bb["upper"], "Bollinger", K.ROSE, "dot", 1)
-        line(bb["lower"], "Bollinger lower", K.ROSE, "dot", 1)
+        line(bb["upper"], "Bollinger", K.FAINT, "dot", 1)
+        line(bb["lower"], "Bollinger lower", K.FAINT, "dot", 1)
         fig.data[-1].showlegend = False
     if "Donchian 20" in overlays:
         dc = I.donchian(h, l, 20)
@@ -62,7 +63,7 @@ def candles(df: pd.DataFrame, title: str, intraday: bool = False, heikin: bool =
         line(dn, "Supertrend down", K.RED, width=2)
     if levels:
         for label, price in levels.items():
-            col = K.RED if "stop" in label.lower() or label.startswith("S") else (K.GREEN if "target" in label.lower() or label.startswith("R") else K.GOLD_LIGHT)
+            col = K.RED if "stop" in label.lower() or label.startswith("S") else (K.GREEN if "target" in label.lower() or label.startswith("R") else K.MAIN)
             fig.add_hline(y=price, line=dict(color=col, width=1, dash="dot"), annotation_text=label, annotation_position="top left",
                           annotation_font=dict(size=11, color=col), row=1, col=1)
     if trades is not None and len(trades):
@@ -77,17 +78,17 @@ def candles(df: pd.DataFrame, title: str, intraday: bool = False, heikin: bool =
     r = 2
     for p in panels:
         if p == "Volume":
-            fig.add_trace(go.Bar(x=x, y=d["volume"], marker_color=np.where(c >= o, "rgba(61,214,140,.45)", "rgba(255,107,107,.45)"), name="Volume", showlegend=False), row=r, col=1)
+            fig.add_trace(go.Bar(x=x, y=d["volume"], marker_color=np.where(c >= o, "rgba(0,210,106,.45)", "rgba(255,77,77,.45)"), name="Volume", showlegend=False), row=r, col=1)
         elif p == "RSI":
-            line(I.rsi(c), "RSI 14", K.GOLD_LIGHT, row=r)
+            line(I.rsi(c), "RSI 14", K.MAIN, row=r)
             for y_, col in ((70, K.RED), (30, K.GREEN)):
                 fig.add_hline(y=y_, line=dict(color=col, width=1, dash="dot"), row=r, col=1)
             fig.update_yaxes(range=[0, 100], row=r, col=1)
         elif p == "MACD":
             m = I.macd(c)
-            fig.add_trace(go.Bar(x=x, y=m["hist"], marker_color=np.where(m["hist"] >= 0, "rgba(61,214,140,.55)", "rgba(255,107,107,.55)"), name="MACD hist", showlegend=False), row=r, col=1)
+            fig.add_trace(go.Bar(x=x, y=m["hist"], marker_color=np.where(m["hist"] >= 0, "rgba(0,210,106,.55)", "rgba(255,77,77,.55)"), name="MACD hist", showlegend=False), row=r, col=1)
             line(m["macd"], "MACD", K.BLUE, row=r)
-            line(m["signal"], "Signal", K.GOLD_LIGHT, row=r)
+            line(m["signal"], "Signal", K.MAIN, row=r)
         fig.update_yaxes(title_text=p, title_font=dict(size=12, color=K.MUTED), row=r, col=1)
         r += 1
     K.style_fig(fig, height)
@@ -102,7 +103,7 @@ def equity(curves: dict[str, pd.Series], split: pd.Timestamp | None, hl: str | N
            train_start: pd.Timestamp | None = None) -> go.Figure:
     """Growth of 100 (log axis) with an underwater drawdown panel for the highlighted series. Train period is shaded."""
     fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.04, row_heights=[0.72, 0.28])
-    palette = [K.ROSE, K.TEAL, K.AMBER, K.GOLD_LIGHT]
+    palette = [K.REF, K.FAINT]
     i = 0
     for name, r in curves.items():
         r = r.dropna()
@@ -110,17 +111,17 @@ def equity(curves: dict[str, pd.Series], split: pd.Timestamp | None, hl: str | N
             r = r[r.index >= train_start]
         eq = (1 + r).cumprod() * 100
         main = name == hl
-        fixed = K.ENT["nifty"] if name == "NIFTY 50" else (K.ENT["ew500"] if name.startswith("Equal-weight") else None)   # same colour as on every other page
-        col = K.GOLD_UI if main else (fixed or palette[i % len(palette)])
+        fixed = K.FAINT if name == "NIFTY 50" else (K.REF if name.startswith("Equal-weight") else None)   # same colour as on every other page
+        col = K.MAIN if main else (fixed or palette[i % len(palette)])
         i += 0 if (main or fixed) else 1
         fig.add_trace(go.Scatter(x=eq.index, y=eq, name=name, mode="lines", line=dict(color=col, width=3 if main else 1.6)), row=1, col=1)
         if main:
             dd = eq / eq.cummax() - 1
-            fig.add_trace(go.Scatter(x=dd.index, y=dd * 100, name="Drawdown %", mode="lines", fill="tozeroy", line=dict(color=K.RED, width=1), fillcolor="rgba(255,107,107,.25)",
+            fig.add_trace(go.Scatter(x=dd.index, y=dd * 100, name="Drawdown %", mode="lines", fill="tozeroy", line=dict(color=K.RED, width=1), fillcolor="rgba(255,77,77,.25)",
                                      showlegend=False), row=2, col=1)
     if split is not None:
         first = min(r.dropna().index.min() for r in curves.values())
-        fig.add_vrect(x0=max(first, train_start) if train_start is not None else first, x1=split, fillcolor="rgba(168,162,148,.10)", line_width=0, row="all", col=1)
+        fig.add_vrect(x0=max(first, train_start) if train_start is not None else first, x1=split, fillcolor="rgba(255,255,255,.06)", line_width=0, row="all", col=1)
         fig.add_vline(x=split, line=dict(color=K.MUTED, dash="dot"), row="all", col=1)
         fig.add_annotation(x=split, y=1.04, xref="x", yref="paper", text="train ◂  ▸ test", showarrow=False, font=dict(color=K.MUTED, size=12), xanchor="center")
     lo = min((1 + r.dropna()).cumprod().min() * 100 for r in curves.values())
@@ -150,18 +151,12 @@ def monthly_heatmap(r: pd.Series, title: str = "Monthly return %") -> go.Figure:
 
 def fan(f: pd.DataFrame, title: str, unit: str = "days", height: int = 340) -> go.Figure:
     """Percentile fan from bootstrap_fan(). Dotted line = if the full historical average repeated."""
-    x = f.index
-    fig = go.Figure()
-    fig.add_scatter(x=x, y=f["p95"] * 100, line=dict(width=0), showlegend=False, hoverinfo="skip")
-    fig.add_scatter(x=x, y=f["p5"] * 100, line=dict(width=0), fill="tonexty", fillcolor="rgba(188,151,32,.18)", name="90% range", hoverinfo="skip")
-    fig.add_scatter(x=x, y=f["p75"] * 100, line=dict(width=0), showlegend=False, hoverinfo="skip")
-    fig.add_scatter(x=x, y=f["p25"] * 100, line=dict(width=0), fill="tonexty", fillcolor="rgba(188,151,32,.35)", name="50% range", hoverinfo="skip")
-    fig.add_scatter(x=x, y=f["p50"] * 100, line=dict(color=K.GOLD_UI, width=3), name="Median")
+    fig = T.fan(f.index, f[["p5", "p25", "p50", "p75", "p95"]] * 100, 0, height, rupees=False)
     if "hist_p50" in f:
-        fig.add_scatter(x=x, y=f["hist_p50"] * 100, line=dict(color=K.SILVER, width=1.5, dash="dot"), name="If history repeats")
-    fig.add_hline(y=0, line=dict(color=K.MUTED, width=1))
-    K.style_fig(fig, height)
-    fig.update_layout(title=dict(text=title), xaxis_title=f"{unit} ahead", yaxis=dict(ticksuffix="%"), hovermode="x unified")
+        fig.add_scatter(x=f.index, y=f["hist_p50"] * 100, line=dict(color=K.REF, width=1.5, dash="dot"), name="If history repeats", showlegend=True, hovertemplate="%{y:+.0f}%")
+        fig.data[-2].update(showlegend=True)
+    fig.update_layout(title=dict(text=title), showlegend=True, legend=dict(y=1.02, yanchor="bottom"))
+    fig.update_xaxes(title=f"{unit} ahead")
     return fig
 
 
@@ -172,7 +167,7 @@ def trade_hist(net: pd.Series, title: str = "Result per trade (%)") -> go.Figure
     fig = go.Figure()
     for sign, col, name in ((v[v > 0], K.GREEN, "Win"), (v[v <= 0], K.RED, "Loss")):
         fig.add_histogram(x=sign, marker_color=col, name=name, xbins=dict(size=max((hi - lo) / 40, 0.01)), opacity=.9)
-    fig.add_vline(x=float(net.mean() * 100), line=dict(color=K.GOLD_LIGHT, dash="dash"), annotation_text="average", annotation_font=dict(color=K.GOLD_LIGHT, size=12))
+    fig.add_vline(x=float(net.mean() * 100), line=dict(color=K.MAIN, dash="dash"), annotation_text="average", annotation_font=dict(color=K.MAIN, size=12))
     K.style_fig(fig, 300)
     fig.update_layout(title=dict(text=title), barmode="overlay", hovermode="closest", bargap=0.02)
     return fig
@@ -196,7 +191,7 @@ def time_heatmap(tr: pd.DataFrame, title: str = "Average result by entry hour an
 def cost_curve(sweep: dict, title: str = "Return per year vs cost per round trip") -> go.Figure:
     x = [float(k.strip("%")) for k in sweep]
     y = [v * 100 for v in sweep.values()]
-    fig = go.Figure(go.Scatter(x=x, y=y, mode="lines+markers", line=dict(color=K.GOLD_UI, width=3), marker=dict(size=9, color=[K.GREEN if v > 0 else K.RED for v in y])))
+    fig = go.Figure(go.Scatter(x=x, y=y, mode="lines+markers", line=dict(color=K.MAIN, width=3), marker=dict(size=9, color=[K.GREEN if v > 0 else K.RED for v in y])))
     fig.add_hline(y=0, line=dict(color=K.MUTED, width=1))
     K.style_fig(fig, 300, False)
     fig.update_layout(title=dict(text=title), xaxis=dict(ticksuffix="%", title="Cost per round trip"), yaxis=dict(ticksuffix="%"), hovermode="x")

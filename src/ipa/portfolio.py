@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import re
+import zipfile
 from datetime import date
 
 import numpy as np
@@ -13,10 +14,10 @@ from . import config as C
 from .universe import load_universe, symbol_to_ticker
 
 ALIASES = {
-    "symbol": ["symbol", "instrument", "scrip", "stock", "ticker", "tradingsymbol", "name", "isin"],
-    "qty": ["qty", "qty.", "quantity", "shares", "units"],
+    "symbol": ["symbol", "instrument", "scrip", "stock", "ticker", "tradingsymbol", "name", "isin", "stock name"],
+    "qty": ["qty", "qty.", "quantity", "shares", "units", "quantity available"],
     "price": ["price", "avg_price", "avg. cost", "avg cost", "average price", "avg_cost", "buy price",
-              "buy_price", "average cost", "trade price", "cost"],
+              "buy_price", "average cost", "trade price", "cost", "average buy price"],
     "date": ["date", "trade_date", "buy_date", "buy date", "trade date", "order_execution_time", "purchase date"],
     "side": ["side", "type", "trade_type", "trade type", "txn type", "transaction type", "buy/sell"],
 }
@@ -24,6 +25,8 @@ TXN_COLS = ["date", "symbol", "side", "qty", "price"]
 
 MAX_UPLOAD_BYTES = 5_000_000
 MAX_ROWS = 50_000
+MAX_UNZIPPED_BYTES = 100_000_000
+HEADER_SCAN_ROWS, MAX_COLS = 50, 100
 MAX_QTY, MAX_PRICE = 1e9, 1e7
 SYMBOL_OK = re.compile(r"^[A-Z0-9][A-Z0-9 &.\-_]{0,39}$")     # NSE symbols, ISINs and company names; nothing that can carry markup or a formula
 FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
@@ -33,7 +36,7 @@ def csv_safe(df: pd.DataFrame) -> pd.DataFrame:
     """Neutralise spreadsheet formula injection in text cells before a CSV is exported (Excel runs cells that start with = + - @)."""
     out = df.copy()
     for c in out.columns:
-        if out[c].dtype == object:
+        if not (pd.api.types.is_numeric_dtype(out[c]) or pd.api.types.is_datetime64_any_dtype(out[c])):       # text is `object` in pandas 2, `str` in pandas 3
             out[c] = out[c].map(lambda v: "'" + v if isinstance(v, str) and v.startswith(FORMULA_START) else v)
     return out
 
@@ -55,12 +58,37 @@ def _norm(c: str) -> str:
     return re.sub(r"\s+", " ", str(c).strip().lower())
 
 
+def _read_excel(raw: bytes) -> pd.DataFrame:
+    """First sheet that has a holdings table. Brokers put title and summary rows above it (Zerodha: header on row 23),
+    and repeat the same holdings on a "Combined" sheet, so sheets are never added together."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            size = sum(i.file_size for i in z.infolist())
+        if size > MAX_UNZIPPED_BYTES:
+            raise ValueError("too large")
+        sheets = pd.read_excel(io.BytesIO(raw), sheet_name=None, header=None, dtype=str, engine="openpyxl", nrows=MAX_ROWS + HEADER_SCAN_ROWS)
+    except Exception:
+        raise ValueError("Could not read this Excel file. Save it as .xlsx or CSV and try again.") from None
+    for df in sheets.values():
+        df = df.iloc[:, :MAX_COLS]
+        for i in range(min(HEADER_SCAN_ROWS, len(df))):
+            cols = [_norm(c) for c in df.iloc[i]]
+            if all(any(n in cols for n in ALIASES[k]) for k in ("symbol", "qty", "price")):
+                out = df.iloc[i + 1:].reset_index(drop=True)
+                out.columns = cols
+                return out.loc[:, ~out.columns.duplicated()]
+    raise ValueError("No holdings table found in this Excel file. Need symbol, quantity, price.")
+
+
 
 def parse_upload(raw: pd.DataFrame | bytes | str, default_date: date | None = None) -> pd.DataFrame:
     """Accepts a holdings export or a tradebook. Returns transactions: date, symbol, side(+1/-1), qty, price."""
     if isinstance(raw, (bytes, str)):
         if len(raw) > MAX_UPLOAD_BYTES:
             raise ValueError("File is too large (limit 5 MB). Export only your holdings or tradebook.")
+        if isinstance(raw, bytes) and raw.startswith(b"PK\x03\x04"):       # .xlsx is a zip archive
+            raw = _read_excel(raw)
+    if isinstance(raw, (bytes, str)):
         try:
             raw = pd.read_csv(io.BytesIO(raw) if isinstance(raw, bytes) else io.StringIO(raw), nrows=MAX_ROWS + 1, dtype=str, encoding_errors="replace")
         except Exception:
@@ -196,6 +224,21 @@ def portfolio_returns(txns: pd.DataFrame, close: pd.DataFrame) -> pd.Series:
     pnl = (q.shift(1) * px.diff()).sum(axis=1)
     r = (pnl / val.shift(1)).replace([np.inf, -np.inf], np.nan).dropna()
     return r
+
+
+def value_history(txns: pd.DataFrame, close: pd.DataFrame, bench: pd.Series) -> pd.DataFrame:
+    """Per trading day: value of the holdings, net money put in, and what the same cash flows in the benchmark would be worth.
+    Empty unless every row has a date, because undated buys would distort all three."""
+    t = txns.dropna(subset=["date"])
+    if t.empty or len(t) < len(txns):
+        return pd.DataFrame(columns=["value", "put_in", "bench"])
+    q = daily_values(t, close)
+    b = bench.reindex(q.index).ffill().bfill()
+    pos = q.index.searchsorted(pd.DatetimeIndex(t["date"]))                    # weekend trades count from the next trading day
+    ok = pos < len(q.index)
+    flow = pd.Series((t["side"] * t["qty"] * t["price"]).values[ok], index=q.index[pos[ok]]).groupby(level=0).sum().reindex(q.index).fillna(0)
+    px = close[q.columns].reindex(q.index).ffill()
+    return pd.DataFrame({"value": (q * px).sum(axis=1), "put_in": flow.cumsum(), "bench": (flow / b).cumsum() * b})
 
 
 def current_weights_returns(weights: pd.Series, close: pd.DataFrame, lookback: int = 756) -> pd.Series:

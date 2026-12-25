@@ -14,6 +14,9 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+import sim_theme as T
+from help_text import HELP
+
 from ipa import config as C
 from ipa import data as D
 from ipa import portfolio as P
@@ -22,55 +25,31 @@ from ipa.universe import load_universe
 
 PORTFOLIO_FILE = C.DATA / "portfolio.csv"
 
-# ---- palette: black + gold, green/red for gain/loss -------------------------------------------
-BG, SURFACE, SURFACE2, BORDER = "#0E0E10", "#17171B", "#1F1F25", "#2B2B33"
-TEXT, MUTED = "#F3EEDD", "#A8A294"
-GOLD_UI, GOLD_LIGHT = "#D4AF37", "#E6C35C"          # accents, headings, highlights
-GOLD, BLUE, ROSE = "#BC9720", "#338ced", "#e24d8b"   # chart series 1-3 (validated on SURFACE, dark mode)
-SILVER = "#9A9AA5"                                   # context series (benchmark)
-TEAL = "#2EC4B6"                                     # a proposed / target portfolio
-# One colour per entity, the same on every page and chart.
-ENT = {"portfolio": GOLD, "ours": GOLD, "top25": GOLD, "nifty": SILVER, "ew500": BLUE, "timing": ROSE, "current": GOLD, "target": TEAL}
-GREEN, RED = "#3DD68C", "#FF6B6B"                    # gain / loss (always paired with ▲ ▼ and a sign)
-AMBER = "#F0A04B"                                    # caution (trim)
-# legacy aliases used by pages
-ORANGE, AQUA, GRAY = BLUE, GOLD_LIGHT, SILVER
-GAIN_RGBA, LOSS_RGBA = "rgba(61,214,140,.18)", "rgba(255,107,107,.22)"
+# ---- palette (see sim_theme.py): green / red only for gain / loss, always paired with a sign or arrow
+BG, SURFACE, SURFACE2, BORDER = T.BLACK, T.PANEL, "#1A1A1A", T.LINE
+TEXT, MUTED = T.WHITE, T.GREY
+GREEN, RED = T.UP, T.DOWN
+MAIN, REF, FAINT = T.WHITE, T.GREY, T.DIM            # the series that matters, what it is compared with, background
+BLUE, AMBER = "#5B9DFF", "#E0A030"                   # only for the indicator lines on the trader chart
+GAIN_RGBA, LOSS_RGBA = T.UP_FILL, T.DOWN_FILL
 
-CSS = f"""<style>
-html, body, [data-testid="stAppViewContainer"] {{ background:{BG}; }}
-.block-container {{ padding-top:1.6rem; max-width:1400px; }}
-[data-testid="stCaptionContainer"] p {{ font-size:.95rem; }}
+CSS = T.CSS + f"""<style>
+.block-container {{ padding-top:1.6rem; }}
+[data-testid="stCaptionContainer"] p {{ font-size:.9rem; }}
 [data-testid="stSidebar"] a span {{ font-size:1.05rem; }}
-[data-testid="stSidebar"] {{ background:#121215; border-right:1px solid {BORDER}; }}
+[data-testid="stSidebar"] a[aria-current="page"] {{ background:#1C1C1C !important; border-radius:0; }}
 [data-testid="stHeader"] {{ background:transparent; }}
-h1,h2,h3 {{ color:{TEXT}; letter-spacing:.2px; }}
-h2,h3 {{ border-left:3px solid {GOLD_UI}; padding-left:.6rem; }}
-.eyebrow {{ color:{GOLD_UI}; font-size:.85rem; letter-spacing:.22em; text-transform:uppercase; margin:0 0 .1rem; }}
-.page-title {{ font-size:2.6rem; font-weight:700; margin:0 0 1rem; color:{TEXT};
-  background:linear-gradient(90deg,{GOLD_LIGHT},{GOLD_UI} 40%,{TEXT} 100%); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }}
-.kpi, [data-testid="stMetric"] {{ background:linear-gradient(180deg,{SURFACE2},{SURFACE}); border:1px solid {BORDER};
-  border-top:2px solid #4A4638; border-radius:10px; padding:.85rem 1rem; min-height:7.4rem; box-sizing:border-box; }}
-.kpi {{ margin-bottom:.6rem; }}
+.stApp [data-testid="stMarkdownContainer"] a {{ color:{TEXT}; text-underline-offset:3px; }}
+.kpi {{ border-top:1px solid {BORDER}; padding:.7rem 0; margin-bottom:.4rem; font-family:{T.MONO}; }}
 .kpi .s.ph {{ visibility:hidden; }}
-.freshness {{ color:{MUTED}; font-size:.9rem; margin:-.6rem 0 1rem; }} .freshness b {{ color:{TEXT}; font-weight:600; }}
-.freshness.stale b {{ color:{AMBER}; }}
-.summary {{ margin:.2rem 0 .9rem; display:flex; gap:.5rem; align-items:center; flex-wrap:wrap; color:{MUTED}; }}
-.chip.trim {{ color:{AMBER}; border-color:{AMBER}; }}
-.kpi .l, [data-testid="stMetricLabel"] {{ color:{MUTED}; font-size:.8rem; letter-spacing:.05em; white-space:nowrap; text-transform:uppercase; }}
-.kpi .v {{ font-size:1.75rem; white-space:nowrap; font-weight:700; color:{TEXT}; line-height:1.25; }}
-.kpi .s {{ font-size:1rem; font-weight:600; }}
+.kpi .l {{ color:{MUTED}; font-size:.78rem; white-space:nowrap; }}
+.kpi .v {{ font-size:1.5rem; white-space:nowrap; font-weight:600; color:{TEXT}; line-height:1.3; }}
+.kpi .s {{ font-size:.85rem; color:{MUTED}; }}
 .kpi.pos .v, .kpi .s.pos {{ color:{GREEN}; }} .kpi.neg .v, .kpi .s.neg {{ color:{RED}; }}
-[data-testid="stMetricValue"] {{ color:{TEXT}; font-size:1.8rem; }}
-.stButton button, .stDownloadButton button {{ border:1px solid {GOLD_UI}; color:{GOLD_LIGHT}; background:transparent; border-radius:8px; }}
-.stButton button:hover, .stDownloadButton button:hover {{ background:{GOLD_UI}; color:#111; border-color:{GOLD_UI}; }}
-[data-testid="stFileUploader"] section {{ background:{SURFACE}; border:1px dashed {GOLD_UI}; border-radius:10px; }}
-[data-testid="stDataFrame"] {{ border:1px solid {BORDER}; border-radius:10px; overflow:hidden; }}
-[data-testid="stCaptionContainer"] {{ color:{MUTED}; }}
+.freshness {{ color:{MUTED}; font-size:.85rem; margin:-.4rem 0 .6rem; }} .freshness b {{ color:{TEXT}; font-weight:500; }}
+[data-testid="stFileUploader"] section {{ background:{BG} !important; border:1px dashed #5A5A5A; border-radius:0; }}
+[data-testid="stDataFrame"] {{ border:1px solid {BORDER}; border-radius:0; overflow:hidden; }}
 hr {{ border-color:{BORDER}; }}
-.chip {{ display:inline-block; padding:.1rem .55rem; border-radius:999px; font-size:.9rem; font-weight:700; border:1px solid; }}
-.chip.buy {{ color:{GREEN}; border-color:{GREEN}; }} .chip.sell {{ color:{RED}; border-color:{RED}; }}
-.chip.hold {{ color:{MUTED}; border-color:{BORDER}; }}
 </style>"""
 
 
@@ -91,7 +70,7 @@ def _terms_ok() -> bool:
 
 
 def _terms_gate():
-    st.markdown('<p class="eyebrow">Before you start</p><h1 class="page-title">Terms of use</h1>', unsafe_allow_html=True)
+    st.markdown('<div class="sim-title">Terms of use</div>', unsafe_allow_html=True)
     st.markdown("- This is **analysis software, not investment advice**. The author is not a SEBI-registered Investment Adviser or Research Analyst.\n"
                 "- BUY / HOLD / SELL are statistical outputs on past data. **You can lose money.** You alone decide and place your own orders.\n"
                 "- Personal use only. Do not share its signals with others or sell them.\n"
@@ -117,17 +96,16 @@ def setup(title: str):
         st.caption("Analytics, not advice. Not SEBI-registered. Markets carry risk.")
 
 
-def header(title: str, eyebrow: str | None = None, fresh: bool = True):
-    """Page title plus one line saying how old the data is (stale after 3 days)."""
-    eb = f'<p class="eyebrow">{eyebrow}</p>' if eyebrow else ""
-    st.markdown(f'{eb}<h1 class="page-title">{title}</h1>', unsafe_allow_html=True)
+def header(title: str, fresh: bool = True):
+    """Page title plus one line saying how old the data is (flagged after 3 days)."""
+    st.markdown(f'<div class="sim-title" role="heading" aria-level="1">{title}</div>', unsafe_allow_html=True)
     if fresh and D.data_ready():
         d = D.last_data_date()
         age = (pd.Timestamp.today().normalize() - d.normalize()).days
-        stale = " stale" if age > 3 else ""
+        stale = age > 3
         note = "today" if age <= 0 else f"{age} day{'s' if age != 1 else ''} old"
         hint = " · run update_data.py" if stale else ""
-        st.markdown(f'<div class="freshness{stale}">Prices as of <b>{d:%d %b %Y}</b> · {note}{hint}</div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="freshness">{"⚠ " if stale else ""}Prices as of <b>{d:%d %b %Y}</b> · {note}{hint}</div>', unsafe_allow_html=True)
 
 
 def table(obj, **kw):
@@ -143,9 +121,7 @@ def kpi(label: str, value: str, sub: str | None = None, tone: str | None = None,
     st_ = tone if sub_tone == "same" else sub_tone
     arrow = {"pos": "▲ ", "neg": "▼ "}.get(st_, "")
     sub_html = f'<div class="s {st_ or ""}">{arrow}{sub}</div>' if sub else '<div class="s ph">&nbsp;</div>'
-    tip = f' title="{html.escape(help, quote=True)}"' if help else ""
-    mark = " ⓘ" if help else ""
-    st.markdown(f'<div class="kpi {tone or ""}"{tip}><div class="l">{label}{mark}</div><div class="v">{value}</div>{sub_html}</div>',
+    st.markdown(f'<div class="kpi {tone or ""}"><div class="l">{label}{T.tip(help)}</div><div class="v">{value}</div>{sub_html}</div>',
                 unsafe_allow_html=True)
 
 
@@ -173,19 +149,42 @@ def pct(x: float, d: int = 1, sign: bool = False) -> str:
 
 
 def style_fig(fig: go.Figure, h: int = 340, legend: bool = True) -> go.Figure:
-    fig.update_layout(height=h, margin=dict(l=8, r=8, t=56, b=8), plot_bgcolor="rgba(0,0,0,0)", paper_bgcolor="rgba(0,0,0,0)",
-                      font=dict(color="#D9D3C0", size=14), showlegend=legend, hovermode="x unified",
-                      title=dict(font=dict(size=17, color=TEXT), x=0.01, y=0.97, yanchor="top"),
-                      hoverlabel=dict(bgcolor=SURFACE2, bordercolor=GOLD_UI, font=dict(color=TEXT)),
-                      legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, font=dict(color="#D9D3C0", size=13)))
-    fig.update_xaxes(showgrid=False, linecolor=BORDER, tickfont=dict(color=MUTED, size=13))
-    fig.update_yaxes(gridcolor=BORDER, zeroline=False, tickfont=dict(color=MUTED, size=13))
-    return fig
+    return T._style(fig, h, legend)
+
+
+def toggle(at, label: str, value: bool = False, key: str | None = None, help: str = "") -> bool:
+    """A switch with its (i) beside it. Streamlit puts the (i) inside the label, where a tap flips the switch instead."""
+    with at.container(horizontal=True, vertical_alignment="center", gap="small"):
+        on = st.toggle(label, value, key=key)
+        st.markdown(f'<div class="tipbox">{T.tip(help)}</div>', unsafe_allow_html=True, width="content")
+    return on
+
+
+def section(title: str, help: str | None = None, anchor=False):
+    """Small heading with an (i) when help_text.py has words for it."""
+    st.subheader(title, anchor=anchor, help=help or HELP.get(title))
+
+
+def show(fig: go.Figure, title: str | None = None, key: str | None = None, help: str | None = None, **kw):
+    """Draw a chart. Its title becomes a small page heading, so it can never collide with the legend."""
+    title = title or fig.layout.title.text
+    fig.update_layout(title=None)
+    if title:
+        section(title, help or HELP.get(key) or HELP.get(title))
+    return st.plotly_chart(fig, width="stretch", theme=None, config=T.CFG, key=key, **kw)
+
+
+def headline(*a, **k):
+    st.markdown(T.headline(*a, **k), unsafe_allow_html=True)
+
+
+def facts(items):
+    st.markdown(T.facts(items), unsafe_allow_html=True)
 
 
 def signal_style(v: str) -> str:
     return {"BUY": f"color:{GREEN};font-weight:700", "ADD": f"color:{GREEN};font-weight:700",
-            "SELL": f"color:{RED};font-weight:700", "TRIM": f"color:{AMBER};font-weight:700"}.get(v, f"color:{MUTED}")
+            "SELL": f"color:{RED};font-weight:700", "TRIM": f"color:{RED};font-weight:700"}.get(v, f"color:{MUTED}")
 
 
 def gain_style(v) -> str:
@@ -199,8 +198,7 @@ SECTOR_SHORT = {"Automobile and Auto Components": "Auto & components", "Fast Mov
 short_sector = lambda s: SECTOR_SHORT.get(s, s)
 
 SIGNAL_LABEL = {"BUY": "▲ BUY", "ADD": "▲ ADD", "SELL": "▼ SELL", "TRIM": "▼ TRIM", "HOLD": "● HOLD"}
-DIVERGING = [[0, "#B03A3A"], [0.5, SURFACE2], [1, "#1E9E5A"]]   # loss → neutral → gain
-CORR_SCALE = [[0, BLUE], [0.5, SURFACE2], [1, GOLD_UI]]
+DIVERGING = [[0, "#D93A3A"], [0.5, SURFACE2], [1, "#00A353"]]   # loss → neutral → gain
 
 
 # ---------- data ----------
@@ -270,7 +268,7 @@ def current_portfolio():
     require_data()
     t = get_txns()
     if t is None or t.empty:
-        st.info("Add a portfolio on **Home** first.")
+        st.info("Add your holdings on the **Portfolio** page first.")
         st.stop()
     cl = close()
     t = t[t["ticker"].isin(cl.columns)]

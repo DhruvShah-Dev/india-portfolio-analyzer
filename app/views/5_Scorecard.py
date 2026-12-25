@@ -6,18 +6,63 @@ import plotly.graph_objects as go
 import streamlit as st
 
 import common as K
+import sim_theme as T
 from ipa import config as C
 
 K.setup("Scorecard")
-K.header("Model scorecard")
+K.header("Scorecard")
 m = K.metrics()
 if not m:
     st.warning("Not trained. Run `python scripts/train.py` then `python scripts/backtest.py`.")
     st.stop()
 f = pd.DataFrame(m["folds"]).set_index("year")
 s = m["summary"]
-st.caption(f"LightGBM baseline · walk-forward, out-of-sample, {f.index.min()}–{f.index.max()} · trained {m['trained_at']}, data to {m['asof']}. Deep-model blend is compared further down.")
+tj = C.MODELS / "timing.json"
+TIMING = json.load(open(tj)) if tj.exists() else None
 
+
+FEATURES = {"mkt_dist_200": "Market vs its 200-day average", "vix": "Market fear (VIX)", "cs_mom_12_1": "Past year vs other stocks", "fracdiff_04": "Long-run price trend", "beta_126": "How strongly it follows NIFTY",
+            "mkt_vol_21": "Market swings, past month", "crude_ret_21": "Oil price, past month", "amihud": "How easily it trades"}
+
+
+# ------------------------------------------------------------------ simple view: would following the model have made money?
+def simple():
+    if TIMING:
+        cv = pd.read_parquet(C.MODELS / "timing_curves.parquet").fillna(0)
+        split = pd.Timestamp(TIMING["tune_end"])
+        win = st.segmented_control("Period", ["holdout", "all"], default="holdout", label_visibility="collapsed",
+                                   format_func=lambda x: {"holdout": f"Since {split + pd.Timedelta(days=1):%b %Y}", "all": f"Since {cv.index[0]:%b %Y}"}[x]) or "holdout"
+        r_ = cv[cv.index > split] if win == "holdout" else cv
+        g = (1 + r_).cumprod() * 1e5
+        g = pd.concat([pd.DataFrame(1e5, index=[r_.index[0] - pd.Timedelta(days=1)], columns=g.columns), g])
+        e = g.iloc[-1]
+        ahead = e["strategy"] > e["equal_weight"]
+        K.headline("₹1 lakh following our BUY and SELL signals", f"₹1,00,000 → {T.rs(e['strategy'])}",
+                   f"{'Ahead of' if ahead else 'Behind'} holding all stocks equally ({T.rs(e['equal_weight'])})", "up" if ahead else "down")
+        ts = TIMING["trades"]
+        K.facts([("Top 25 monthly", T.rs(e["top25_monthly"]), None, "A simpler rule: hold the 25 best-ranked stocks, refreshed every month."), ("NIFTY 50", T.rs(e["nifty"]), None),
+                 ("Worst fall", K.pct(TIMING["strategy"][win]["max_dd"], 0), None, f"All stocks equally: {TIMING['equal_weight'][win]['max_dd'] * 100:.0f}%."),
+                 ("Winning trades", f"{ts['win_rate'] * 100:.0f}%", None, f"{ts['n']:,} trades since 2022, after costs."),
+                 ("Average win / loss", f"{ts['avg_win'] * 100:+.0f}% / {ts['avg_loss'] * 100:.0f}%", None)])
+        K.show(T.lines({"Our signals": g["strategy"], "All stocks equally": g["equal_weight"], "NIFTY 50": g["nifty"], "Top 25 monthly": g["top25_monthly"]}, 400, prefix="₹", fmt=",.0f"), "Growth of ₹1 lakh", key="growth")
+        mc_ = C.MODELS / "model_compare.json"
+        blend = f", and the model itself up to {pd.Timestamp(json.load(open(mc_))['tune_end']):%b %Y}" if mc_.exists() else ""
+        st.caption(f"The buy and sell rules were set on data up to {split:%b %Y}{blend}. Results before that look better than they should.")
+    l, r = st.columns(2)
+    with l:
+        K.show(T.bars(f.index.astype(str), f["ic_21"], [f"{y}: {v:+.3f}" for y, v in f["ic_21"].items()], h=300), "Did it pick better than chance?", key="skill")
+    with r:
+        fi = (pd.Series(m["feature_importance"]).sort_values() * 100).tail(8)
+        fi.index = [FEATURES.get(k, k) for k in fi.index]
+        K.show(T.bars(fi.index, fi.values, [f"{a}: {b:.0f}%" for a, b in fi.items()], h=300, horizontal=True, color=K.REF, text=[f"{v:.0f}%" for v in fi]).update_xaxes(showticklabels=False, showgrid=False), "What it looks at", key="drivers")
+    st.caption("After 0.35% cost per trade, before tax. Only companies in the NIFTY 500 today are counted, which flatters every line. Past results, not advice.")
+
+
+if not K.toggle(st, "Show details", key="sc_details", help="Adds the full test results and the comparison between models."):
+    simple()
+    st.stop()
+
+st.caption(f"LightGBM baseline · tested on unseen years {f.index.min()}–{f.index.max()} · trained {m['trained_at']}, data to {m['asof']}")
 c = st.columns(4)
 with c[0]:
     K.kpi("Ranking skill · 1M", f"{s['ic_21']:.3f}", "0 = random", sub_tone=None,
@@ -34,16 +79,16 @@ with c[3]:
 l, r = st.columns(2)
 with l:
     fig = go.Figure()
-    for h, col in ((5, "#6F6338"), (21, K.GOLD), (63, K.GOLD_LIGHT)):
+    for h, col in ((5, K.FAINT), (21, K.REF), (63, K.MAIN)):
         fig.add_bar(x=f.index.astype(str), y=f[f"ic_{h}"], name={5: "1W", 21: "1M", 63: "3M"}[h], marker_color=col)
     fig.update_layout(title="Ranking skill by year (higher is better)", barmode="group")
-    st.plotly_chart(K.style_fig(fig, 300), width="stretch")
+    K.show(K.style_fig(fig, 300))
 with r:
     fig = go.Figure()
-    fig.add_bar(x=f.index.astype(str), y=f["vol_mae_persist21"], name="Last month's vol", marker_color=K.SILVER)
-    fig.add_bar(x=f.index.astype(str), y=f["vol_mae_model"], name="Model", marker_color=K.GOLD)
+    fig.add_bar(x=f.index.astype(str), y=f["vol_mae_persist21"], name="Last month's vol", marker_color=K.FAINT)
+    fig.add_bar(x=f.index.astype(str), y=f["vol_mae_model"], name="Model", marker_color=K.MAIN)
     fig.update_layout(title="Volatility forecast error (lower is better)", barmode="group")
-    st.plotly_chart(K.style_fig(fig, 300), width="stretch")
+    K.show(K.style_fig(fig, 300))
 
 l, r = st.columns(2)
 with l:
@@ -53,21 +98,21 @@ with l:
             column_config={"Ranks winners higher": st.column_config.NumberColumn(format="%.3f", help="AUC. 0.5 = no better than chance, 1.0 = perfect.")})
     st.caption("Direction is a weak spot: guessing 'up' often scores higher, because Indian stocks rose in most years.")
 with r:
-    fi = pd.Series(m["feature_importance"]).sort_values()
-    fig = go.Figure(go.Bar(x=fi * 100, y=fi.index, orientation="h", marker_color=K.GOLD))
+    fi = pd.Series(m["feature_importance"]).sort_values().rename(index=FEATURES)
+    fig = go.Figure(go.Bar(x=fi * 100, y=fi.index, orientation="h", marker_color=K.MAIN))
     fig.update_layout(title="What drives the 1M score (% gain)")
-    st.plotly_chart(K.style_fig(fig, 340, False), width="stretch")
+    K.show(K.style_fig(fig, 340, False))
 
 bt = C.MODELS / "backtest.json"
 if bt.exists():
-    st.subheader("Simple rule: top-25 picks, monthly (LightGBM)")
+    K.section("Simple rule: top-25 picks, monthly (LightGBM)", anchor=None)
     b = json.load(open(bt))
     cv = pd.read_parquet(C.MODELS / "backtest_curves.parquet")
     fig = go.Figure()
-    for k, name, col in (("strategy", "Top-25 model picks", K.ENT["top25"]), ("nifty", "NIFTY 50", K.ENT["nifty"]), ("equal_weight_universe", "Equal-weight NIFTY 500", K.ENT["ew500"])):
-        fig.add_scatter(x=cv.index, y=cv[k] * 100, name=name, line=dict(color=col, width=2))
+    for k, name, col in (("strategy", "Top-25 model picks", dict(color=K.MAIN, width=2.4)), ("nifty", "NIFTY 50", dict(color=K.REF, width=1.4, dash="dot")), ("equal_weight_universe", "Equal-weight NIFTY 500", dict(color=K.REF, width=1.6))):
+        fig.add_scatter(x=cv.index, y=cv[k] * 100, name=name, line=col)
     fig.update_layout(title="Growth of 100, after costs, signals traded next day")
-    st.plotly_chart(K.style_fig(fig, 340), width="stretch")
+    K.show(K.style_fig(fig, 340))
     rows = []
     for k, name in (("strategy", "Top-25 picks"), ("nifty", "NIFTY 50"), ("equal_weight_universe", "Equal-weight 500")):
         x = b["stats"][k]
@@ -81,7 +126,7 @@ if bt.exists():
 # ---- deep models vs LightGBM
 mc = C.MODELS / "model_compare.json"
 if mc.exists():
-    st.subheader("Model comparison")
+    K.section("Model comparison", anchor=None)
     j = json.load(open(mc))
     t = pd.DataFrame(j["table"])
     t["DM p vs lgbm"] = pd.to_numeric(t["DM p vs lgbm"], errors="coerce")
@@ -92,8 +137,8 @@ if mc.exists():
     v = v.rename(columns={"IC 21d": "Ranking 1M", "IC 63d": "Ranking 3M", "ICIR 21d": "Consistency 1M", "pinball": "Range error",
                           "80% band": "Ranges held", "vol MAE": "Volatility error", "DM p vs lgbm": "Chance it's luck"})
     v.index = v.index.map({"lgbm": "LightGBM (baseline)", "gru": "GRU", "tft": "TFT-lite", "blend": "Blend (shipped)"})
-    K.table(v.style.format({c: "{:.3f}" for c in v.columns if c != "Chance it's luck"}).highlight_max(subset=["Ranking 1M", "Ranking 3M", "Consistency 1M"], color="#1E9E5A55")
-                 .highlight_min(subset=["Range error", "Volatility error"], color="#1E9E5A55"),
+    K.table(v.style.format({c: "{:.3f}" for c in v.columns if c != "Chance it's luck"}).highlight_max(subset=["Ranking 1M", "Ranking 3M", "Consistency 1M"], color="#00A35366")
+                 .highlight_min(subset=["Range error", "Volatility error"], color="#00A35366"),
                  column_config={"Chance it's luck": st.column_config.Column(help="Diebold-Mariano p-value vs LightGBM on range error. Below 0.10 means the gap is unlikely to be luck.")})
     st.caption("How to read: green = best in column. Ranking and consistency: higher is better. Range and volatility error: lower is better. 'Ranges held' should be near 80%.")
     w = j["weights"]
@@ -101,18 +146,17 @@ if mc.exists():
                ". 'Last 12 months' was never used to choose anything.")
 
 # ---- full timing system
-tj = C.MODELS / "timing.json"
-if tj.exists():
-    st.subheader("Buy/sell timing system")
-    T_ = json.load(open(tj))
+if TIMING:
+    K.section("Buy/sell timing system", anchor=None)
+    T_ = TIMING
     cv = pd.read_parquet(C.MODELS / "timing_curves.parquet")
     fig = go.Figure()
-    for k, name, col in (("strategy", "Timing system", K.ENT["timing"]), ("top25_monthly", "Top-25 monthly", K.ENT["top25"]), ("equal_weight", "Equal-weight 500", K.ENT["ew500"]), ("nifty", "NIFTY 50", K.ENT["nifty"])):
+    for k, name, col in (("strategy", "Timing system", dict(color=K.MAIN, width=2.4)), ("top25_monthly", "Top-25 monthly", dict(color=K.FAINT, width=1.6, dash="dash")), ("equal_weight", "Equal-weight 500", dict(color=K.REF, width=1.6)), ("nifty", "NIFTY 50", dict(color=K.REF, width=1.4, dash="dot"))):
         s_ = cv[k].fillna(0)
-        fig.add_scatter(x=cv.index, y=(1 + s_).cumprod() * 100, name=name, line=dict(color=col, width=2))
+        fig.add_scatter(x=cv.index, y=(1 + s_).cumprod() * 100, name=name, line=col)
     fig.add_vline(x=pd.Timestamp(T_["tune_end"]), line=dict(color=K.MUTED, dash="dot"))
     fig.update_layout(title="Growth of 100 · right of the line = after the timing rules were set")
-    st.plotly_chart(K.style_fig(fig, 340), width="stretch")
+    K.show(K.style_fig(fig, 340))
     per = st.radio("Window", ["all", "tuning", "holdout"], horizontal=True, label_visibility="collapsed", format_func=lambda x: {"all": "2022 – now", "tuning": "2022 – 2024", "holdout": "2025 – now"}[x])
     rows = [{"": n, "Return/yr": T_[k][per]["return_ann"] * 100, "Sharpe": T_[k][per]["sharpe"], "Max DD": T_[k][per]["max_dd"] * 100}
             for k, n in (("strategy", "Timing system"), ("top25_monthly", "Top-25 monthly"), ("equal_weight", "Equal-weight 500"), ("nifty", "NIFTY 50"))]

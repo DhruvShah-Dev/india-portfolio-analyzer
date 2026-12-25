@@ -74,6 +74,12 @@ def simulate(weights: pd.Series, returns: pd.DataFrame, horizon: int = 63, n: in
     return np.expm1(np.cumsum(port, axis=1))
 
 
+def model_view(sig: pd.DataFrame, returns: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
+    """(yearly drift, yearly volatility) per stock for simulate(): the model's 3-month median, halved to stay careful."""
+    vol = sig["vol_pred_21"].fillna(sig["vol_63"]).fillna(returns.std() * np.sqrt(TD))
+    return (sig["q50_63"] * TD / 63 * 0.5).fillna(0.08), vol
+
+
 def fan(paths: np.ndarray, qs=(0.05, 0.25, 0.5, 0.75, 0.95)) -> pd.DataFrame:
     return pd.DataFrame(np.quantile(paths, qs, axis=0).T, columns=[f"p{int(q*100)}" for q in qs])
 

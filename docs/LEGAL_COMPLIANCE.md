@@ -42,7 +42,7 @@ The project is built and documented for **use A only**. The terms (TERMS.md) for
 
 ### 1.5 Finfluencer rules **(verify)**
 - SEBI has restricted regulated entities (brokers, advisers, mutual funds and others) from any association with unregistered persons who give securities-related advice or claim performance, and has used enforcement against unregistered "tips" channels, including on Telegram and YouTube.
-- Impact: do not post signals, screenshots of the Screener, or performance claims on social media or messaging channels.
+- Impact: do not post signals, screenshots of the Screener, or performance claims on social media or messaging channels. The stock-level images in the README use invented companies, prices and signals for this reason.
 
 ### 1.6 Algorithmic trading for retail **(verify)**
 - SEBI's 2025 framework for safer participation of retail investors in algorithmic trading puts responsibility on brokers, requires algorithms offered to retail to be tagged, registered with the exchange above a threshold of orders per second, and routed through broker-approved APIs; algo providers must be empanelled. Implementation dates were extended more than once.
