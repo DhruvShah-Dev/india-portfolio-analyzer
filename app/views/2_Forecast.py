@@ -72,3 +72,4 @@ if len(sig):
                "Each stock, next 3 months", key="stocks")
 else:
     st.warning("Models not trained. Run `python scripts/train.py`.")
+st.caption("Estimates from past data, not advice. Results can fall outside every range.")

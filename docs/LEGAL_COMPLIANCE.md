@@ -11,12 +11,13 @@ The compliance position depends on **who uses the software and how**. Almost eve
 | Use | Position in short |
 |---|---|
 | A. You, your own money, your own PC | Outside SEBI's advisory regime. Tax law, data-source terms and common sense apply. |
+| A2. The code is public and others run it on their own PC (since December 2026) | Each person runs their own copy on data they download. The author does not send them signals. But the code itself produces buy, sell and target output, and disclaimers alone do not settle how SEBI would view that. Get a lawyer's view. |
 | B. You show or send signals to family, friends, a group or followers | Likely "investment advice" or "research" without registration. Do not do this. |
 | C. You sell or subscribe-gate the tool or its output | Needs SEBI registration as an IA or RA (or must stay a pure software tool with no recommendations), plus GST, consumer law and privacy compliance. |
 | D. Software places orders through a broker API | SEBI retail algo-trading framework and the broker's rules apply **(verify)**. Not built; do not add without reading section 3. |
 | E. Hosted for other users | Adds DPDP Act duties (data fiduciary), IT Act security duties, CERT-In rules, and probably B or C. Needs authentication and encryption that this project does not have. |
 
-The project is built and documented for **use A only**. The terms (TERMS.md) forbid B to E without further work.
+The project is built and documented for each person's own use (**A**, and **A2** for people who download it). The terms (TERMS.md) forbid B to E without further work.
 
 ---
 
@@ -26,7 +27,7 @@ The project is built and documented for **use A only**. The terms (TERMS.md) for
 - Section 12 of the SEBI Act: no one may act as an intermediary (including investment adviser) without registration.
 - The IA Regulations define *investment advice* as advice relating to investing in, buying, selling or dealing in securities or investment products, and *investment adviser* as someone who gives it **for consideration** (including indirect consideration). The SEBI view in several orders is that free advice that feeds another business (for example a paid group, course or referral) can count.
 - Registered advisers must meet qualification and certification norms (NISM series), net-worth norms, fee caps, risk profiling, suitability, disclosure, record-keeping and audit rules. Individual and non-individual advisers have different net-worth and fee-limit thresholds **(verify the current numbers)**.
-- Impact here: you analysing your own money is not advice. The moment output is handed to others in a way that looks like a recommendation, registration risk starts. TERMS.md section 5 forbids it.
+- Impact here: you analysing your own money is not advice. The moment output is handed to others in a way that looks like a recommendation, registration risk starts. TERMS.md section 5 forbids it. No disclaimer can guarantee protection from a claim or a regulator.
 
 ### 1.2 SEBI (Research Analysts) Regulations, 2014
 - Anyone who prepares or publishes research reports, buy/sell views or target prices on listed securities for others needs RA registration (NISM-Series-XV), with disclosure of conflicts and holdings, and standards for publishing.
@@ -140,7 +141,7 @@ The trained models are derived from the data above. Treat them as personal analy
 ## 7. What the project already does for compliance
 | Obligation | What the project does | Where |
 |---|---|---|
-| Do not give advice without registration | States "not advice, not SEBI-registered" on first launch, in the sidebar of every page, and in two documents; the terms forbid sharing signals | `TERMS.md`, `DISCLAIMER.md`, `app/common.py` |
+| Do not give advice without registration | States "not advice, not SEBI-registered" on first launch (with three separate confirmations), in the sidebar of every page, above the Optimize result, in the README and in two documents; the terms forbid sharing signals | `TERMS.md`, `DISCLAIMER.md`, `app/common.py` |
 | No misleading claims | Labels back-tests as simulations; flags survivorship; shows costs and failure (intraday: none beat costs); forecast uses half the historical edge | Strategy, Scorecard, README, LEARNINGS |
 | Standard risk wording | Present | `DISCLAIMER.md`, `TERMS.md` |
 | Informed acceptance | First-run acceptance with version and timestamp | `common._terms_gate` |

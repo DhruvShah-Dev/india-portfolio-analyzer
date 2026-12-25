@@ -82,3 +82,4 @@ with r:
 
 by = pd.Series({str(y): E.ic_stats(g, h)["ic"] for y, g in df.groupby("year")}).dropna()
 K.show(T.bars(by.index, by.values, [f"{y}: {v:+.3f}" for y, v in by.items()], h=260), "Skill in each year", key="years")
+st.caption("Past results, not advice. Only companies in the NIFTY 500 today are counted, which flatters them.")

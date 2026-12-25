@@ -67,7 +67,7 @@ def test_optimize_every_choice():
     from ipa import portfolio as P
     at = _optimize(P.parse_upload((ROOT / "sample/sample_holdings.csv").read_bytes()))
     page = lambda: " ".join(m.value for m in at.markdown)
-    assert "Half way" in page() and "What to do" in page()
+    assert "Half way" in page() and "not advice" in page()
     for goal in ("calm", "balanced", "return"):
         _ok(at.segmented_control(key="opt_goal").set_value(goal).run())
         for step in (0.25, 1.0, 0.5):
@@ -189,3 +189,18 @@ def test_simulation_saves_and_uses_portfolio(sim):
     _ok([b for b in sim.button if b.label == "Load"][0].click().run())
     _ok([b for b in sim.button if b.label == "Delete"][0].click().run())
     assert S.load_saved()[0] == {}
+
+
+def test_terms_need_every_box(monkeypatch, tmp_path):
+    sys.path.insert(0, str(ROOT / "app"))
+    import common as K
+    monkeypatch.delenv("IPA_SKIP_TERMS", raising=False)
+    monkeypatch.setattr(K, "TERMS_FILE", tmp_path / "t")
+    at = _ok(at_mod.AppTest.from_file(str(ROOT / "app/views/4_Screener.py"), default_timeout=180).run())
+    assert len(at.checkbox) == 3 and at.button[0].disabled and not at.dataframe          # nothing is shown before acceptance
+    for i in range(3):
+        assert at.button[0].disabled
+        _ok(at.checkbox[i].check().run())
+    _ok(at.button[0].click().run())
+    assert at.dataframe and (tmp_path / "t").read_text().startswith(K.TERMS_VERSION)
+    assert f"Version {K.TERMS_VERSION}." in (ROOT / "TERMS.md").read_text(encoding="utf-8")

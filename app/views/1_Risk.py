@@ -70,3 +70,4 @@ if len(w) > 1:
                                        texttemplate="%{z:.1f}" if len(corr) <= 12 else None, hovertemplate="%{x} and %{y}: %{z:.2f}<extra></extra>"))
             fig = K.style_fig(fig, max(300, 36 * len(corr) + 90), False).update_layout(hovermode="closest").update_yaxes(autorange="reversed")
             K.show(fig, "Do they move together?", key="corr")
+st.caption("Estimates from past data, not advice. You can lose more than shown here.")

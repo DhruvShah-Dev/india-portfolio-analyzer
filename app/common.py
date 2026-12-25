@@ -53,8 +53,9 @@ hr {{ border-color:{BORDER}; }}
 </style>"""
 
 
-TERMS_VERSION = "2026-12"
+TERMS_VERSION = "2026-12-24"                                     # change it with TERMS.md: everyone is asked again
 TERMS_FILE = C.DATA / ".terms_accepted"
+REPO = "https://github.com/DhruvShah-Dev/india-portfolio-analyzer/blob/main"
 
 
 def _terms_ok() -> bool:
@@ -69,22 +70,35 @@ def _terms_ok() -> bool:
     return False
 
 
+def _legal_text():
+    for f in ("TERMS.md", "DISCLAIMER.md"):
+        p = ROOT / f
+        if p.exists():
+            st.markdown(p.read_text(encoding="utf-8").replace("](docs/", f"]({REPO}/docs/").replace("](LICENSE", f"]({REPO}/LICENSE").replace("](TERMS.md", f"]({REPO}/TERMS.md").replace("](DISCLAIMER.md", f"]({REPO}/DISCLAIMER.md"))
+
+
 def _terms_gate():
-    st.markdown('<div class="sim-title">Terms of use</div>', unsafe_allow_html=True)
-    st.markdown("- This is **analysis software, not investment advice**. The author is not a SEBI-registered Investment Adviser or Research Analyst.\n"
-                "- BUY / HOLD / SELL are statistical outputs on past data. **You can lose money.** You alone decide and place your own orders.\n"
-                "- Personal use only. Do not share its signals with others or sell them.\n"
+    st.markdown('<div class="sim-title">Before you start</div>', unsafe_allow_html=True)
+    st.markdown("- **Not investment advice.** The author is not registered with SEBI or any other regulator.\n"
+                "- **You can lose some or all of your money.** Signals and forecasts are formula results from past data and can be wrong.\n"
+                "- **Provided as is.** No warranty. To the extent the law allows, the author is not liable for any loss.\n"
+                "- **For your own use.** Do not share or sell its signals.\n"
                 "- Your portfolio stays on this computer.")
-    with st.expander("Read the full terms"):
-        for f in ("TERMS.md", "DISCLAIMER.md"):
-            p = ROOT / f
-            if p.exists():
-                st.markdown(p.read_text(encoding="utf-8"))
-    if st.checkbox("I have read and accept the Terms and Disclaimer") and st.button("Continue"):
+    with st.expander("Read the full Terms and Disclaimer"):
+        _legal_text()
+    yes = [st.checkbox("I understand this is not investment advice, and I make my own decisions"),
+           st.checkbox("I understand I can lose money, and results can be wrong"),
+           st.checkbox("I am 18 or older, and I have read and accept the Terms and Disclaimer")]
+    if st.button("Continue", disabled=not all(yes)):
         TERMS_FILE.write_text(f"{TERMS_VERSION}|{pd.Timestamp.now():%Y-%m-%d %H:%M}")
         st.session_state["terms_ok"] = True
         st.rerun()
     st.stop()
+
+
+@st.dialog("Terms and Disclaimer", width="large")
+def _legal_dialog():
+    _legal_text()
 
 
 def setup(title: str):
@@ -93,7 +107,9 @@ def setup(title: str):
     if not _terms_ok():
         _terms_gate()
     with st.sidebar:
-        st.caption("Analytics, not advice. Not SEBI-registered. Markets carry risk.")
+        st.caption("Not investment advice. Not SEBI-registered. You can lose money.")
+        if st.button("Terms and Disclaimer", key="legal", type="tertiary"):
+            _legal_dialog()
 
 
 def header(title: str, fresh: bool = True):

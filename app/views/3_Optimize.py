@@ -78,9 +78,9 @@ sell, buy = sell.sort_values("value", ascending=False), buy.sort_values("value",
 # ------------------------------------------------------------------ 2. the answer
 n_hold = len(hold) + len(no_price) + len(too_new)
 if sell.empty and buy.empty:
-    K.headline("What to do", "Nothing", "Your mix is already close to this goal.", "up")
+    K.headline("What the model suggests, not advice", "Nothing", "Your mix is already close to this goal.", "up")
 else:
-    K.headline("What to do", " · ".join(f"{w}\u00a0{n}" for w, n in (("Sell", len(sell)), ("Buy", len(buy)), ("Hold", n_hold)) if n), f"{STEPS[step]} towards: {GOALS[goal].lower()}" if step < 1 else GOALS[goal])
+    K.headline("What the model suggests, not advice", " · ".join(f"{w}\u00a0{n}" for w, n in (("Sell", len(sell)), ("Buy", len(buy)), ("Hold", n_hold)) if n), f"{STEPS[step]} towards: {GOALS[goal].lower()}" if step < 1 else GOALS[goal])
     locked = float(sell["locked"].sum())
     items = [("You get from selling", T.rs(sell["value"].sum()), None), ("You spend on buying", T.rs(buy["value"].sum()), None),
              ("Charges", T.rs(plan["charges"].sum()), None, "Taxes and fees on each trade, such as STT and stamp duty. Already taken out of the cash left."),
@@ -126,7 +126,7 @@ if len(skip):
     st.caption("Not bought, because one share costs more than its part of the money or the amount is too small: " + ", ".join(short(t) for t in skip.index) + ".")
 if len(sell) + len(buy):
     out = pd.concat([sell, buy, hold]).reset_index(names="stock")
-    out = out.assign(stock=out["stock"].map(short), shares=out["trade"].abs())[["action", "stock", "shares", "price", "value", "charges", "qty_after"]].rename(columns={"qty_after": "shares_after"}).round(2)
+    out = out.assign(stock=out["stock"].map(short), shares=out["trade"].abs())[["action", "stock", "shares", "price", "value", "charges", "qty_after"]].rename(columns={"qty_after": "shares_after"}).round(2).assign(note="Model output, not investment advice")
     st.download_button("Download this list", P.csv_safe(out).to_csv(index=False), "what_to_do.csv", "text/csv")
 
 # ------------------------------------------------------------------ 4. is it better?

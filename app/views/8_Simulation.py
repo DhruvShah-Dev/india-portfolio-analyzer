@@ -276,6 +276,6 @@ st.markdown(T.trade_table(tr.head(MAX_ROWS)), unsafe_allow_html=True)
 if len(tr) > MAX_ROWS:
     st.caption(f"First {MAX_ROWS} of {len(tr):,}. The download has all of them.")
 out = tr.assign(ticker=tr["ticker"].map(S.short), cash=res.cash.reindex(tr["date"]).values)
-out = out.rename(columns={"signal": "decided_on", "ticker": "stock", "pnl": "profit_loss", "avg": "average_price", "shares": "shares_left", "cash": "cash_end_of_day"}).round(2)
+out = out.rename(columns={"signal": "decided_on", "ticker": "stock", "pnl": "profit_loss", "avg": "average_price", "shares": "shares_left", "cash": "cash_end_of_day"}).round(2).assign(note="Simulated, not a real trade")
 st.download_button("Download trades", P.csv_safe(out).to_csv(index=False), "simulation.csv", "text/csv")
 st.caption("Decided at the day's close, filled at the next open, about 0.35% cost per trade, before tax. Prices are adjusted for splits, bonuses and dividends, so old prices and quantities differ from what you would have seen. Past results, not advice.")

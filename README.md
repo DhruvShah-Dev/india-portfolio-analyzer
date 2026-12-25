@@ -2,6 +2,9 @@
 
 Local Streamlit app for NIFTY 500 investors (personal use, not investment advice; see [TERMS.md](TERMS.md)): upload holdings, see P&L / XIRR / risk, get 1-week to 3-month forecast ranges, BUY / HOLD / SELL signals, and optimizer trades. Single user, runs on your machine, free data (Yahoo Finance + NSE index list).
 
+> [!WARNING]
+> **Not investment advice. You can lose some or all of your money.** The author is not registered with SEBI or any other regulator. BUY, SELL, HOLD, targets, quantities and forecasts are formula results from past data, and they can be wrong. Past and simulated results do not predict future results. You alone decide what to trade. Provided "as is", without warranty. By using it you accept the [Terms of Use](TERMS.md) and [Disclaimer](DISCLAIMER.md).
+
 <img src="docs/images/optimize.png" width="760" alt="Optimize page: what to sell, buy and hold, with quantity, price and reason">
 
 *Stock-level screenshots use invented companies, prices and signals.*
@@ -140,6 +143,8 @@ Two sections, each rule set tuned on an early block and scored on a later one it
 - **You must:** encrypt your disk, never expose the port, strip PAN/client IDs from exports, and re-check tax and SEBI rules yearly. Details and India rule map: `docs/LEGAL_COMPLIANCE.md`, `docs/SECURITY.md`.
 
 ## Key results
+*Hypothetical past tests, not real trades and not a promise. They are flattered by survivorship bias: see [Honest limits](#honest-limits).*
+
 | | Number |
 |---|---|
 | Rank IC, LightGBM 1W / 1M / 3M (2020-26 walk-forward) | 0.054 / 0.051 / 0.038 |
@@ -174,4 +179,6 @@ data/     raw parquet, models, strategies, log (git-ignored)
 ```
 
 ## Licence
-Code: [MIT](LICENSE), provided as is, without warranty. Market data is not included and stays under its providers' terms.
+Code: [MIT](LICENSE), provided as is, without warranty. Market data is not included and stays under its providers' terms. Running the app is covered by the [Terms of Use](TERMS.md).
+
+Not affiliated with or endorsed by SEBI, NSE, Yahoo or any broker. NIFTY names are trademarks of NSE Indices Limited.
